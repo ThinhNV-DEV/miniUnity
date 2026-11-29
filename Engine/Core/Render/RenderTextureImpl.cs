@@ -66,10 +66,12 @@ namespace UnityEngine
         public RenderTexture(int width, int height, int depth, GraphicsFormat format, int mipCount) : this(width, height, depth, format) { }
         public RenderTexture(int width, int height, GraphicsFormat colorFormat, GraphicsFormat depthStencilFormat, int mipCount) { Init(width, height, 24, colorFormat.ToString().Contains("SRGB")); }
         public RenderTexture(int width, int height, GraphicsFormat colorFormat, GraphicsFormat depthStencilFormat) { Init(width, height, 24, colorFormat.ToString().Contains("SRGB")); }
-        public RenderTexture(int width, int height, int depth, RenderTextureFormat format, RenderTextureReadWrite readWrite) { Init(width, height, depth, readWrite != RenderTextureReadWrite.Linear); }
-        public RenderTexture(int width, int height, int depth, RenderTextureFormat format) { Init(width, height, depth, true); }
-        public RenderTexture(int width, int height, int depth) { Init(width, height, depth, true); }
-        public RenderTexture(int width, int height, int depth, RenderTextureFormat format, int mipCount) { Init(width, height, depth, true); }
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format, RenderTextureReadWrite readWrite) { Init(width, height, depth, readWrite == RenderTextureReadWrite.sRGB || (readWrite == RenderTextureReadWrite.Default && DefaultSrgb)); }
+        // RenderTextureReadWrite.Default: sRGB only in the Linear colour space
+        static bool DefaultSrgb => QualitySettings.activeColorSpace == ColorSpace.Linear;
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format) { Init(width, height, depth, DefaultSrgb); }
+        public RenderTexture(int width, int height, int depth) { Init(width, height, depth, DefaultSrgb); }
+        public RenderTexture(int width, int height, int depth, RenderTextureFormat format, int mipCount) { Init(width, height, depth, DefaultSrgb); }
 
         /// <summary>Serialized fields of a .renderTexture asset (RenderTexture 84), as Unity writes them.</summary>
         void WriteNative()

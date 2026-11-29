@@ -171,7 +171,8 @@ namespace MiniUnity
             var s = new TexSampler { w = rgba != null ? w : 0, h = rgba != null ? h : 0, clamp = t.wrapMode != TextureWrapMode.Repeat, point = t.filterMode == FilterMode.Point };
             if (rgba != null)
             {
-                bool srgb = !t2.m_Linear;
+                // sRGB textures decode to linear only in the Linear colour space (Gamma: sampled as stored)
+                bool srgb = !t2.m_Linear && QualitySettings.activeColorSpace == ColorSpace.Linear;
                 s.px = new float[w * h * 4];
                 for (int i = 0; i < w * h; i++)
                 {

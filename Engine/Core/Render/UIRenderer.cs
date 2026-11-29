@@ -44,7 +44,9 @@ namespace MiniUnity
     {
         static RenderTexture s_Screen;
         /// <summary>Stand-in for the game view when a camera has no target texture.</summary>
-        public static RenderTexture ScreenBuffer => s_Screen ??= new RenderTexture((int)Screen.Width, (int)Screen.Height, 24);
+        // the back buffer is sRGB (blending in linear space) only in the Linear colour space, as in Unity
+        public static RenderTexture ScreenBuffer => s_Screen ??= new RenderTexture((int)Screen.Width, (int)Screen.Height, 24, RenderTextureFormat.ARGB32,
+            QualitySettings.activeColorSpace == ColorSpace.Linear ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
         public static bool QuantizeVertexColors = Environment.GetEnvironmentVariable("MINIUNITY_VCOLOR8") != "0";   // native canvas stores linear vertex colours as 8-bit
         public static int DrawCalls, Pixels;
 
@@ -215,7 +217,8 @@ namespace MiniUnity
             items.Sort((a, b) => a.order != b.order ? a.order.CompareTo(b.order) : a.seq.CompareTo(b.seq));
 
             var model = canvas.transform.localToWorldMatrix;
-            bool gammaVC = canvas.vertexColorAlwaysGammaSpace;
+            // vertex colours are converted to linear only in the Linear colour space
+            bool gammaVC = canvas.vertexColorAlwaysGammaSpace || QualitySettings.activeColorSpace != ColorSpace.Linear;
             foreach (var it in items) DrawRenderer(it, model, view, gammaVC);
         }
 
