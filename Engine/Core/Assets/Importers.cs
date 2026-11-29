@@ -106,7 +106,9 @@ namespace MiniUnity
                     break;
                 case ".txt": case ".json": case ".md": case ".bytes": case ".csv": case ".xml": case ".html":
                 {
-                    var ta = new TextAsset(File.ReadAllText(AssetIndex.Abs(la.Path)));
+                    // keep the raw bytes: binary TextAssets (.bytes, e.g. Spine skeletons) must not go through a UTF-8 round trip
+                    var raw = File.ReadAllBytes(AssetIndex.Abs(la.Path));
+                    var ta = new TextAsset(File.ReadAllText(AssetIndex.Abs(la.Path))) { m_Bytes = raw };
                     Add(4900000, ta, true);
                     break;
                 }

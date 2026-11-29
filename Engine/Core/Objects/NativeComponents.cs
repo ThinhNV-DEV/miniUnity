@@ -37,7 +37,8 @@ namespace UnityEngine
         public static Material GetDefaultCanvasMaterial() => BuiltinResources.DefaultUIMaterial;
         public static Material GetDefaultCanvasTextMaterial() => BuiltinResources.DefaultUIMaterial;
         public static Material GetETC1SupportedCanvasMaterial() => BuiltinResources.DefaultUIMaterial;
-        public static void ForceUpdateCanvases() { s_willRender?.Invoke(); }
+        // as the native canvas update: preWillRenderCanvases (uGUI 2.0 CanvasScaler) before willRenderCanvases (layout, graphics)
+        public static void ForceUpdateCanvases() { s_preWillRender?.Invoke(); s_willRender?.Invoke(); }
         static WillRenderCanvases s_willRender, s_preWillRender;
         public static event WillRenderCanvases preWillRenderCanvases { add => s_preWillRender += value; remove => s_preWillRender -= value; }
         public static event WillRenderCanvases willRenderCanvases { add => s_willRender += value; remove => s_willRender -= value; }
