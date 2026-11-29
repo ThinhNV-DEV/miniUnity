@@ -383,7 +383,9 @@ namespace MiniUnity
                 var tex = sm == 0 && cr.m_Texture != null ? cr.m_Texture : (mat.HasProperty("_MainTex") ? mat.mainTexture : null) ?? cr.m_Texture;
                 Shading sh = IsTmpSdf(sname)
                     ? new TmpSdfMobile(mat, tex)
-                    : new UIDefault(mat, tex);
+                    : IsPremultiplied(mat.shader)
+                        ? new UIPremultiplied(mat, tex, inherited * crc.a)
+                        : new UIDefault(mat, tex);
                 if (sh is UIDefault && sname != "UI/Default" && sname != "Sprites/Default" && s_Warned.Add(sname))
                     Debug.LogWarning($"[Render] shader '{sname}' drawn as UI/Default");
                 sh.view = view; sh.model = model; sh.local = it.local;
@@ -392,6 +394,22 @@ namespace MiniUnity
                 DrawCalls++;
                 Raster(view, sh, mesh, idx, it.local, inherited, crc, gammaVC, mat);
             }
+        }
+
+        static readonly Dictionary<Shader, bool> s_Premult = new();
+        /// <summary>A project UI shader that blends premultiplied colour ("Blend One OneMinusSrcAlpha"), e.g. for Spine:
+        /// its fragment output is used as is, and a vertex alpha of 0 gives additive blending.</summary>
+        internal static bool IsPremultiplied(Shader s)
+        {
+            if (s == null) return false;
+            if (s_Premult.TryGetValue(s, out var v)) return v;
+            v = false;
+            if (s.m_Asset?.Path is string p && p.EndsWith(".shader"))
+            {
+                try { v = System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(AssetIndex.Abs(p)), @"^\s*Blend\s+One\s+OneMinusSrcAlpha\s*$", System.Text.RegularExpressions.RegexOptions.Multiline); }
+                catch { }
+            }
+            return s_Premult[s] = v;
         }
 
         internal static bool IsTmpSdf(string shaderName) => shaderName.StartsWith("TextMeshPro/Mobile/Distance Field") || shaderName.StartsWith("TextMeshPro/Distance Field");
@@ -675,6 +693,44 @@ namespace MiniUnity
                 }
                 if (alphaClip && a - 0.001f < 0) { r = g = b = 0; return false; }
                 r *= a; g *= a; b *= a;
+                return true;
+            }
+        }
+
+        /// <summary>Premultiplied-alpha UI shader (Blend One OneMinusSrcAlpha): texture (premultiplied in the shader when
+        /// _StraightAlphaInput is on) times the vertex colour, which carries rgb already multiplied by alpha.</summary>
+        sealed class UIPremultiplied : Shading
+        {
+            readonly bool straight; readonly float fade;
+            Vector4 cr;
+            public UIPremultiplied(Material m, Texture t, float inheritedAlpha)
+            {
+                tex = TextureData.Sampler(t ?? Texture2D.whiteTexture);
+                straight = F(m, "_StraightAlphaInput", 0) > 0.5f;
+                fade = inheritedAlpha;
+            }
+            public override int Varyings => 10;
+            public override void SetupFrame() { cr = ClipRect4; }
+            public override void Vertex(in VertexIn v, Vector4 cp, float[] o)
+            {
+                var ps = PixelSize(cp.w);
+                var c = new Vector4(Math.Clamp(cr.x, -2e10f, 2e10f), Math.Clamp(cr.y, -2e10f, 2e10f), Math.Clamp(cr.z, -2e10f, 2e10f), Math.Clamp(cr.w, -2e10f, 2e10f));
+                // the canvas multiplies the inherited alpha into the vertex alpha only; premultiplied rgb needs it too
+                o[0] = v.color.r * fade; o[1] = v.color.g * fade; o[2] = v.color.b * fade; o[3] = v.color.a;
+                o[4] = v.uv0.x; o[5] = v.uv0.y;
+                o[6] = v.pos.x * 2 - c.x - c.z; o[7] = v.pos.y * 2 - c.y - c.w;
+                o[8] = 0.25f / (0.25f * softness.x + MathF.Abs(ps.x)); o[9] = 0.25f / (0.25f * softness.y + MathF.Abs(ps.y));
+            }
+            public override bool Fragment(float[] v, out float r, out float g, out float b, out float a)
+            {
+                tex.Sample(v[4], v[5], out float tr, out float tg, out float tb, out float ta);
+                if (straight) { tr *= ta; tg *= ta; tb *= ta; }
+                r = v[0] * tr; g = v[1] * tg; b = v[2] * tb; a = v[3] * ta;
+                if (clip)
+                {
+                    float k = Sat((cr.z - cr.x - MathF.Abs(v[6])) * v[8]) * Sat((cr.w - cr.y - MathF.Abs(v[7])) * v[9]);
+                    r *= k; g *= k; b *= k; a *= k;
+                }
                 return true;
             }
         }
