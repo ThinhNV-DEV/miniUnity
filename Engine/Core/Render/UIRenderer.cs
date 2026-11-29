@@ -662,10 +662,12 @@ namespace MiniUnity
         /// <summary>UI/Default (2022.3 builtin source).</summary>
         sealed class UIDefault : Shading
         {
-            readonly Color tint; readonly Vector4 add; readonly bool alphaClip, alpha8;
+            readonly Color tint; readonly Vector4 add; readonly bool alphaClip, alpha8, gray;
             Vector4 cr;
             public UIDefault(Material m, Texture t)
             {
+                // a UI shader with a _Grayscale toggle outputs the luminance of texture × vertex colour (Rec. 709 weights)
+                gray = F(m, "_Grayscale", 0) > 0.5f;
                 tint = MatColor(m, "_Color", Color.white);
                 tex = TextureData.Sampler(t ?? Texture2D.whiteTexture);
                 alpha8 = t is Texture2D t2 && t2.format == TextureFormat.Alpha8;
@@ -689,6 +691,7 @@ namespace MiniUnity
                 tex.Sample(v[4], v[5], out float tr, out float tg, out float tb, out float ta);
                 if (alpha8) tr = tg = tb = 0;   // an Alpha8 texture samples as (0, 0, 0, a); _TextureSampleAdd makes it white
                 r = v[0] * (tr + add.x); g = v[1] * (tg + add.y); b = v[2] * (tb + add.z); a = ca * (ta + add.w);
+                if (gray) r = g = b = 0.2126f * r + 0.7152f * g + 0.0722f * b;
                 if (clip)
                 {
                     float mx = Sat((cr.z - cr.x - MathF.Abs(v[6])) * v[8]), my = Sat((cr.w - cr.y - MathF.Abs(v[7])) * v[9]);
