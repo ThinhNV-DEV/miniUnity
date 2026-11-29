@@ -64,8 +64,14 @@ namespace UnityEngine
         public Vector3 point => m_Point;
         public Vector3 normal => m_Normal;
         public Vector3 impulse => m_Impulse;
+#if UNITY_6000_0_OR_NEWER
+        // Unity 6.3 stores EntityId instead of instance ids; MiniUnity keeps the collider references.
+        public Collider thisCollider => m_This;
+        public Collider otherCollider => m_Other;
+#else
         public Collider thisCollider => m_This ?? Physics.GetColliderByInstanceID(m_ThisColliderInstanceID);
         public Collider otherCollider => m_Other ?? Physics.GetColliderByInstanceID(m_OtherColliderInstanceID);
+#endif
         public float separation => m_Separation;
     }
 
@@ -89,7 +95,10 @@ namespace UnityEngine
                 m_Contacts[i] = new ContactPoint
                 {
                     m_Point = c.Point, m_Normal = c.Normal * sign, m_Impulse = c.Normal * imp, m_Separation = c.Separation,
-                    m_ThisColliderInstanceID = e.Self.GetInstanceID(), m_OtherColliderInstanceID = e.Other.GetInstanceID(), m_This = e.Self, m_Other = e.Other,
+#if !UNITY_6000_0_OR_NEWER
+                    m_ThisColliderInstanceID = e.Self.GetInstanceID(), m_OtherColliderInstanceID = e.Other.GetInstanceID(),
+#endif
+                    m_This = e.Self, m_Other = e.Other,
                 };
             }
             m_Impulse = p.Impulse;

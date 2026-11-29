@@ -251,6 +251,8 @@ static class Program
                 foreach (var im in it.GetMembers())
                 {
                     if (im.IsStatic) continue;
+                    // a member skipped on the interface itself must not get an explicit implementation either
+                    if (skipMembers.TryGetValue(FullName(it), out var iskip) && iskip.Contains(im.Name)) continue;
                     var impl = t.FindImplementationForInterfaceMember(im);
                     if (impl == null || !SymbolEqualityComparer.Default.Equals(impl.ContainingType, t)) continue;
                     bool isExplicit = impl is IMethodSymbol { MethodKind: MethodKind.ExplicitInterfaceImplementation } || impl is IPropertySymbol { ExplicitInterfaceImplementations.Length: > 0 } || impl is IEventSymbol { ExplicitInterfaceImplementations.Length: > 0 };

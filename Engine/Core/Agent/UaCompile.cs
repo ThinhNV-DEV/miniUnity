@@ -347,6 +347,9 @@ namespace MiniUnity.Agent
                 if (have == null && name != "Unity") continue;
                 if (have != null && (have.StartsWith("file:") || have.Contains(".git") || VersionInRange(have, expr))) d.Add(define);
             }
+            // uGUI 2.0 (Unity 6) bridges its EventSystem to UI Toolkit panels when the uielements module is present. MiniUnity has
+            // no UI Toolkit runtime, so the bridge (internal UIElements types) is compiled out, as in a build that strips the module.
+            if (a.Name == "UnityEngine.UI") d.Remove("PACKAGE_UITOOLKIT");
             return d;
         }
 

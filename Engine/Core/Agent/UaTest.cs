@@ -111,7 +111,12 @@ namespace MiniUnity.Agent
             {
                 var scene = Ua.Rel(a.P(0, "scene"));
                 var (m, build, _) = RuntimeHost.CompileAndLoad(a, x => !x.Editor);
-                if (build.Errors > 0) return new JsonObject { ["compiled"] = false, ["errors"] = build.Errors, ["hint"] = "fix compile errors first (ua compile)" };
+                // Play runs player code only: editor-only assemblies that fail (e.g. editor tooling packages) do not block it, as in a build.
+                var runtimeFailed = build.Order.Where(x => x.Failed && !x.Editor).Select(x => x.Name).ToList();
+                if (runtimeFailed.Count > 0)
+                    return new JsonObject { ["compiled"] = false, ["errors"] = build.Errors, ["failed"] = Arr(runtimeFailed, J), ["hint"] = "fix compile errors first (ua compile)" };
+                if (build.Errors > 0)
+                    Console.Error.WriteLine("[MiniUnity] play: ignoring compile errors in editor-only assemblies: " + string.Join(", ", build.Order.Where(x => x.Failed).Select(x => x.Name)));
                 ScriptRegistry.ExtraScriptDirs.AddRange(m.PackageDirs.Values);
                 ScriptRegistry.Reset();
                 Play.Reset();

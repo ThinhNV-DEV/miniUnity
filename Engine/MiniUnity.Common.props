@@ -20,4 +20,8 @@
     <MiniUnityEngineDir>$(MSBuildThisFileDirectory)</MiniUnityEngineDir>
     <MiniUnityCache>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../.cache/'))</MiniUnityCache>
   </PropertyGroup>
+  <!-- Unity 6 Editor (TextMeshPro merged into uGUI): Unity 6 API names / removed types, see Engine/Core/Unity6Compat.cs -->
+  <PropertyGroup Condition="Exists('$(MiniUnityCache)packages/com.unity.ugui/Runtime/TMP')">
+    <DefineConstants>$(DefineConstants);UNITY_6000_0_OR_NEWER;UNITY_2023_1_OR_NEWER;UNITY_2023_2_OR_NEWER;UNITY_2023_3_OR_NEWER</DefineConstants>
+  </PropertyGroup>
 </Project>

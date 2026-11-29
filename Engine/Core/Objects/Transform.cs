@@ -354,7 +354,21 @@ namespace UnityEngine
             hasChanged = true;
             RefreshLocalPosition();
             if (size && PropagateParentRect) foreach (var c in m_Children) if (c is RectTransform rc) rc.ChildParentChanged();
-            if (size) Lifecycle.RectDimensionsChanged(this);
+            if (size) NotifyDimensions();
+        }
+
+        // Unity sends OnRectTransformDimensionsChange only when the rect size really changes; layout components such as
+        // AspectRatioFitter set anchors from inside the callback, so an unconditional send recursed without end.
+        Vector2 m_LastDimSize = new Vector2(float.NaN, float.NaN);
+        bool m_InDimCallback;
+        void NotifyDimensions()
+        {
+            var sz = rect.size;
+            if (sz == m_LastDimSize || m_InDimCallback) return;
+            m_LastDimSize = sz;
+            m_InDimCallback = true;
+            try { Lifecycle.RectDimensionsChanged(this); }
+            finally { m_InDimCallback = false; }
         }
 
         public Object drivenByObject { get => m_DrivenBy; internal set => m_DrivenBy = value; }

@@ -14,7 +14,8 @@
     <!-- package sources (fetched by setup.sh at the versions in Packages/packages-lock.json) -->
     <Compile Include="$(MiniUnityCache)packages/com.unity.timeline/Runtime/**/*.cs" Link="Pkg/Timeline/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(MiniUnityCache)packages/com.unity.ugui/Runtime/**/*.cs" Link="Pkg/UGUI/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="$(MiniUnityCache)packages/com.unity.textmeshpro/Scripts/Runtime/**/*.cs" Link="Pkg/TMP/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Unity 6: TextMeshPro lives in com.unity.ugui/Runtime/TMP; the standalone package would duplicate it -->
+    <Compile Include="$(MiniUnityCache)packages/com.unity.textmeshpro/Scripts/Runtime/**/*.cs" Link="Pkg/TMP/%(RecursiveDir)%(Filename)%(Extension)" Condition="!Exists('$(MiniUnityCache)packages/com.unity.ugui/Runtime/TMP')" />
     <Compile Include="$(MiniUnityCache)packages/com.unity.cinemachine/Runtime/**/*.cs" Link="Pkg/Cinemachine/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(MiniUnityCache)packages/litmotion/Ease.cs;$(MiniUnityCache)packages/litmotion/EaseUtility.cs" Link="Pkg/LitMotion/%(Filename)%(Extension)" />
     <Compile Remove="$(MiniUnityCache)packages/**/AssemblyInfo.cs" />

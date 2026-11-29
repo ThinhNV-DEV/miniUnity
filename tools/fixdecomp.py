@@ -12,6 +12,22 @@ def argnames(rest):
         mod=toks[0] if toks[0] in ('ref','out','in') else ''
         r.append((mod+' ' if mod else '')+toks[-1])
     return r
+def replace_method(s, signature, body):
+    # replace the brace block that follows `signature` with `body` (Unity 6 string marshalling -> MiniUnity natives)
+    i=s.find(signature)
+    if i<0: return s
+    j=s.index('{', i); depth=0
+    for k in range(j, len(s)):
+        if s[k]=='{': depth+=1
+        elif s[k]=='}':
+            depth-=1
+            if depth==0: return s[:j]+'{ '+body+' }'+s[k+1:]
+    return s
+# Unity 6 bindings marshal strings through internal ManagedSpanWrapper / *_Injected methods: route them to the 2022.3-style natives.
+UNITY6_STRING_METHODS={
+    'LayerMask.cs':[('public static string LayerToName(int layer)','return MiniUnity.Native.LayerMask_LayerToName(layer);'),
+                    ('public unsafe static int NameToLayer(string layerName)','return MiniUnity.Native.LayerMask_NameToLayer(layerName);')],
+}
 src,dst=sys.argv[1],sys.argv[2]
 for f in sorted(os.listdir(src)):
     if not f.endswith('.cs'): continue
@@ -29,14 +45,24 @@ for f in sorted(os.listdir(src)):
         if m:
             ind,pre,rest=m.groups()
             name=re.search(r'(\w+)\s*\(',rest).group(1)
-            out.append(f'{ind}{pre}{rest} => MiniUnity.Native.{f[:-3]}_{name}({", ".join(argnames(rest))});')
+            args=argnames(rest); params=rest[rest.index("(")+1:rest.rindex(")")]
+            if not re.search(r'\bstatic\b', pre):
+                # Unity 6 binds some struct methods as instance externs (readonly): pass the receiver explicitly
+                args=['this']+args; params=f'in {f[:-3]} _unity_self'+(', '+params if params.strip() else '')
+            out.append(f'{ind}{pre}{rest} => MiniUnity.Native.{f[:-3]}_{name}({", ".join(args)});')
             ret=rest[:rest.index(name)].strip()
-            natives.append(f'        public static {ret} {f[:-3]}_{name}({rest[rest.index("(")+1:rest.rindex(")")]}) => throw new System.NotImplementedException("{f[:-3]}.{name}");')
+            natives.append(f'        public static {ret} {f[:-3]}_{name}({params}) => throw new System.NotImplementedException("{f[:-3]}.{name}");')
             continue
         # strip [DefaultValue(..)] inline param attributes
         ln=re.sub(r'\[DefaultValue\([^\]]*\)\]\s*','',ln)
+        # readonly members (Unity 6) cannot pass `ref this`
+        ln=ln.replace('(ref this,','(ref System.Runtime.CompilerServices.Unsafe.AsRef(in this),')
         out.append(ln)
     s='\n'.join(out)
+    if 'ManagedSpanWrapper' in s:
+        for sig,body in UNITY6_STRING_METHODS.get(f,[]):
+            s=replace_method(s,sig,body)
+        s='\n'.join(l for l in s.split('\n') if not ('ManagedSpanWrapper' in l and '_Injected(' in l and '=> MiniUnity.Native.' in l))
     s=re.sub(r'^namespace ([\w.]+);', r'namespace \1 {', s, count=1, flags=re.M)+'\n}\n'
     open(os.path.join(dst,f),'w').write(s)
 

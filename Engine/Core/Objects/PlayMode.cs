@@ -129,7 +129,8 @@ namespace MiniUnity
             foreach (var g in SceneObjects().ToList())
                 foreach (var c in g.m_Components.ToList())
                     if (c is MonoBehaviour mb && !mb.m_Destroyed && g.activeInHierarchy && !mb.m_Awoken) { mb.m_Awoken = true; Call(mb, "Awake"); }
-            foreach (var mb in Active()) Call(mb, "OnEnable");
+            // objects a script created in Awake already got Awake + OnEnable from AddComponent: no second OnEnable
+            foreach (var mb in Active()) if (!mb.m_EnableSent) Call(mb, "OnEnable");
             Audio.AudioSystem.CheckPlayOnAwake();
             foreach (var d in Directors()) if (d.playOnAwake && d.playableAsset != null) { d.time = d.initialTime; d.Play(); }
             RunInitializeOnLoad(RuntimeInitializeLoadType.AfterSceneLoad);   // after Awake / OnEnable, before Start
