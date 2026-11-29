@@ -108,6 +108,12 @@ lockver() {
 }
 for p in com.unity.timeline com.unity.textmeshpro com.unity.cinemachine com.unity.test-framework com.unity.ext.nunit com.unity.postprocessing; do
   v=$(lockver $p)
+  if [ "$(cat "$PKG/$p/.version" 2>/dev/null)" != "$v" ] && [ -d "$DATA/Resources/PackageManager/BuiltInPackages/$p" ]; then
+    # Unity 6: the test framework / NUnit ship inside the Editor and are not on the registry
+    echo "  $p@$v (built-in)"
+    rm -rf "$PKG/$p"; cp -r "$DATA/Resources/PackageManager/BuiltInPackages/$p" "$PKG/$p"
+    echo "$v" > "$PKG/$p/.version"
+  fi
   if [ "$(cat "$PKG/$p/.version" 2>/dev/null)" != "$v" ]; then
     echo "  $p@$v"
     rm -rf "$PKG/$p"; mkdir -p "$PKG/$p"
