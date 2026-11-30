@@ -22,6 +22,9 @@ namespace MiniUnity
                 var root = CloneHierarchy(srcGo, map);
                 root.m_Name = srcGo.m_Name + "(Clone)";
                 Place(root, parent, worldStays, srcGo);
+                // RectTransforms store m_LocalPosition only as derived state (prefab YAML keeps it at 0): like Unity, the clone's
+                // positions follow from anchors / anchoredPosition / pivot inside the new parent's rect
+                foreach (var go in Hier.Walk(root)) if (go.m_Transform is RectTransform rt) rt.RefreshLocalPosition();
                 Lifecycle.AwakeHierarchy(root);
                 return original is GameObject ? root : map[original];
             }

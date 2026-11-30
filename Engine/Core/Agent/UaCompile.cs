@@ -310,8 +310,12 @@ namespace MiniUnity.Agent
             int major = int.Parse(vm.Groups[1].Value), minor = int.Parse(vm.Groups[2].Value), patch = int.Parse(vm.Groups[3].Value);
             d.Add($"UNITY_{major}"); d.Add($"UNITY_{major}_{minor}"); d.Add($"UNITY_{major}_{minor}_{patch}");
             foreach (var mi in new[] { 3, 4, 5, 6 }) d.Add($"UNITY_5_{mi}_OR_NEWER");
-            for (int y = 2017; y <= major && y < 3000; y++)
+            // Unity 6 (6000.x) keeps the year defines up to 2023.3 and adds UNITY_6000_<minor>_OR_NEWER
+            int lastYear = major >= 6000 ? 2023 : major;
+            for (int y = 2017; y <= lastYear; y++)
                 for (int mi = 1; mi <= (y == major ? minor : y >= 2020 ? 3 : 4); mi++) d.Add($"UNITY_{y}_{mi}_OR_NEWER");
+            if (major >= 6000)
+                for (int mi = 0; mi <= minor; mi++) d.Add($"UNITY_{major}_{mi}_OR_NEWER");
             foreach (var x in new[] { "UNITY_EDITOR", "UNITY_ASSERTIONS", "ENABLE_MONO", "NET_STANDARD_2_0", "NET_STANDARD_2_1", "NET_STANDARD", "NETSTANDARD2_1", "NETSTANDARD", "CSHARP_7_3_OR_NEWER",
                 "DEBUG", "TRACE", "UNITY_SERVER_FALSE", "ENABLE_AUDIO", "ENABLE_CLOTH", "ENABLE_PHYSICS", "ENABLE_UNITYEVENTS", "ENABLE_CLOUD_SERVICES", "ENABLE_UNET",
                 "UNITY_TEAM_LICENSE", "ENABLE_MANAGED_JOBS", "ENABLE_BURST_AOT", "ENABLE_UNITY_COLLECTIONS_CHECKS", "ENABLE_TEXTURE_STREAMING", "ENABLE_RUNTIME_GI" }) d.Add(x);
@@ -521,6 +525,12 @@ namespace MiniUnity.Agent
                         pe.SetLength(0); pdb.SetLength(0); api.SetLength(0);
                         er = comp.Emit(pe, pdb, metadataPEStream: api, options: emitOpts);
                     }
+                    // Unity's API Updater: members obsoleted with "(UnityUpgradable) -> NewName" are rewritten in place (in memory here)
+                    for (int pass = 0; pass < 3 && !er.Success && (ApiUpgrade(ref comp, er.Diagnostics) | MissingPluginRefs(ref comp, er.Diagnostics, allPlugins)); pass++)
+                    {
+                        pe.SetLength(0); pdb.SetLength(0); api.SetLength(0);
+                        er = comp.Emit(pe, pdb, metadataPEStream: api, options: emitOpts);
+                    }
                     a.Diagnostics.AddRange(er.Diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning && d.Location.SourceTree?.FilePath != AccessShimPath && !(d.Id == "CS0436" && d.GetMessage().Contains("IgnoresAccessChecksTo"))));
                     if (er.Success)
                     {
@@ -549,6 +559,54 @@ namespace MiniUnity.Agent
             SourceHashes.Save();
             res.Seconds = sw.Elapsed.TotalSeconds;
             return res;
+        }
+
+        static readonly Regex MissingAssembly = new Regex(@"You must add a reference to assembly '([^,']+)");
+
+        /// <summary>CS0012 for a type of an indirectly used precompiled assembly (e.g. NUnit through the Test Runner API,
+        /// which Unity's compiler resolves on its own): the project's plugin DLL of that name is added.</summary>
+        static bool MissingPluginRefs(ref CSharpCompilation comp, IEnumerable<Diagnostic> diags, IEnumerable<string> plugins)
+        {
+            bool added = false;
+            foreach (var d in diags.Where(d => d.Id == "CS0012"))
+            {
+                var m = MissingAssembly.Match(d.GetMessage());
+                if (!m.Success) continue;
+                var dll = plugins.FirstOrDefault(p => string.Equals(Path.GetFileNameWithoutExtension(p), m.Groups[1].Value, StringComparison.OrdinalIgnoreCase));
+                if (dll == null || comp.References.OfType<PortableExecutableReference>().Any(r => r.FilePath == dll)) continue;
+                comp = comp.AddReferences(MetadataReference.CreateFromFile(dll));
+                added = true;
+            }
+            return added;
+        }
+
+        static readonly Regex Upgradable = new Regex(@"\(UnityUpgradable\) -> (?:\[[^\]]*\]\s*)?([A-Za-z_][\w.]*)'?$");
+
+        /// <summary>Rewrites identifiers flagged by "(UnityUpgradable) -> Name" obsolete errors (simple renames only).</summary>
+        static bool ApiUpgrade(ref CSharpCompilation comp, IEnumerable<Diagnostic> diags)
+        {
+            var edits = new Dictionary<SyntaxTree, List<(Microsoft.CodeAnalysis.Text.TextSpan span, string text)>>();
+            foreach (var d in diags)
+            {
+                if (d.Severity != DiagnosticSeverity.Error || (d.Id != "CS0619" && d.Id != "CS0618") || d.Location.SourceTree == null) continue;
+                var m = Upgradable.Match(d.GetMessage());
+                if (!m.Success) continue;
+                var name = m.Groups[1].Value;
+                name = name.Substring(name.LastIndexOf('.') + 1);   // Type.Member -> Member (the flagged token is the member)
+                var tree = d.Location.SourceTree;
+                var token = tree.GetRoot().FindToken(Math.Max(d.Location.SourceSpan.Start, d.Location.SourceSpan.End - 1));   // A.B.Member: the last name
+                if (!token.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.IdentifierToken)) continue;
+                if (!edits.TryGetValue(tree, out var list)) edits[tree] = list = new List<(Microsoft.CodeAnalysis.Text.TextSpan, string)>();
+                if (!list.Any(e => e.span == token.Span)) list.Add((token.Span, name));
+            }
+            if (edits.Count == 0) return false;
+            foreach (var (tree, list) in edits)
+            {
+                var text = tree.GetText();
+                var changed = text.WithChanges(list.Select(e => new Microsoft.CodeAnalysis.Text.TextChange(e.span, e.text)));
+                comp = comp.ReplaceSyntaxTree(tree, tree.WithChangedText(changed));
+            }
+            return true;
         }
 
         const string AccessShimPath = "MiniUnity/IgnoresAccessChecksTo.g.cs";

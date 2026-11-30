@@ -17,6 +17,7 @@ namespace MiniUnity.Agent
     {
         public readonly List<string> Pos = new();
         public readonly Dictionary<string, string> Opt = new(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, string> Repeatable = new(StringComparer.OrdinalIgnoreCase) { ["call"] = ",", ["watch"] = ",", ["screenshot"] = ";" };
         public UaArgs(IEnumerable<string> args)
         {
             var a = args.ToList();
@@ -26,8 +27,13 @@ namespace MiniUnity.Agent
                 {
                     var k = a[i][2..];
                     int eq = k.IndexOf('=');
-                    if (eq > 0) { Opt[k[..eq]] = k[(eq + 1)..]; continue; }
-                    if (i + 1 < a.Count && !a[i + 1].StartsWith("--")) Opt[k] = a[++i]; else Opt[k] = "true";
+                    string key = k, val;
+                    if (eq > 0) { key = k[..eq]; val = k[(eq + 1)..]; }
+                    else if (i + 1 < a.Count && !a[i + 1].StartsWith("--")) val = a[++i];
+                    else val = "true";
+                    // list options may be repeated (--call A@1 --call B@2); --screenshot entries are kept apart with ';'
+                    if (Opt.TryGetValue(key, out var prev) && Repeatable.TryGetValue(key, out var sep)) val = prev + sep + val;
+                    Opt[key] = val;
                 }
                 else Pos.Add(a[i]);
             }

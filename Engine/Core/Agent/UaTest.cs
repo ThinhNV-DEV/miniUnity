@@ -133,17 +133,18 @@ namespace MiniUnity.Agent
                 // --screenshot file.png (end of the run) or file.png@1.5,3 (one file per time: file_1.5s.png); --call Obj/Comp.Method@t
                 var shots = new List<(int frame, string file)>();
                 var shotFiles = new JsonArray();
-                if (a.O("screenshot") is string shot)
-                {
-                    var parts = shot.Split('@');
-                    if (parts.Length == 1) shots.Add((frames, parts[0]));
-                    else
-                        foreach (var ts in parts[1].Split(','))
-                        {
-                            double sec = Ua.Num(ts, "--screenshot time");
-                            shots.Add(((int)Math.Round(sec / Play.FrameDelta), Path.ChangeExtension(parts[0], null) + $"_{ts}s.png"));
-                        }
-                }
+                if (a.O("screenshot") is string shotSpec)
+                    foreach (var shot in shotSpec.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var parts = shot.Split('@');
+                        if (parts.Length == 1) shots.Add((frames, parts[0]));
+                        else
+                            foreach (var ts in parts[1].Split(','))
+                            {
+                                double sec = Ua.Num(ts, "--screenshot time");
+                                shots.Add(((int)Math.Round(sec / Play.FrameDelta), Path.ChangeExtension(parts[0], null) + $"_{ts}s.png"));
+                            }
+                    }
                 var calls = new List<(int frame, string path)>();
                 if (a.O("call") is string callSpec)
                     foreach (var c in callSpec.Split(',', StringSplitOptions.RemoveEmptyEntries))
