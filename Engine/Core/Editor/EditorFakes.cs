@@ -318,6 +318,11 @@ namespace UnityEditor
         public static void EraseFloat(string key) => store.Remove(key);
     }
 
+    public partial class BuildPipeline
+    {
+        public static bool isBuildingPlayer => false;
+    }
+
     public sealed partial class EditorApplication
     {
         public static bool isPlaying { get => MiniUnity.Play.IsPlaying; set { } }   // true while ua play / PlayMode tests run
