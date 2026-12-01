@@ -88,6 +88,29 @@ public class PrefabEditorTests
         StringAssert.Contains("m_Name: Added", text);
     }
 
+    [Test] public void SavingANewHierarchyOverAPrefabKeepsItsFileIds()
+    {
+        PrefabUtility.SaveAsPrefabAsset(Leaf(), Dir + "/Leaf.prefab");
+        var first = DocIds(File.ReadAllText(Dir + "/Leaf.prefab"));
+        var again = Leaf();
+        new GameObject("Extra").transform.SetParent(again.transform, false);
+        PrefabUtility.SaveAsPrefabAsset(again, Dir + "/Leaf.prefab");
+        var text = File.ReadAllText(Dir + "/Leaf.prefab");
+        var second = DocIds(text);
+        Assert.AreEqual(first.Count + 2, second.Count, "Extra adds a GameObject and its Transform");
+        CollectionAssert.IsSubsetOf(first, second, "objects matched by name keep their file ids");
+        int leaf = text.IndexOf("m_Name: Leaf");
+        StringAssert.StartsWith("--- !u!4 ", text.Substring(text.IndexOf("--- !u!", leaf)), "a GameObject is followed by its components");
+    }
+
+    static System.Collections.Generic.List<string> DocIds(string text)
+    {
+        var ids = new System.Collections.Generic.List<string>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"^--- !u!\d+ &(\d+)", System.Text.RegularExpressions.RegexOptions.Multiline))
+            ids.Add(m.Groups[1].Value);
+        return ids;
+    }
+
     [Test] public void TilemapTilesSurviveSaveAndLoad()
     {
         var tile = ScriptableObject.CreateInstance<UnityEngine.Tilemaps.Tile>();

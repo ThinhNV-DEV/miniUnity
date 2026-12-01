@@ -245,9 +245,19 @@ namespace MiniUnity
             m.Add("m_EditorHideFlags", "0");
             m.Add("m_Script", ScriptRegistry.ScriptRef(o.GetType()));
             m.Add("m_Name", o is MonoBehaviour ? "" : o.m_Name);
-            m.Add("m_EditorClassIdentifier", "");
+            m.Add("m_EditorClassIdentifier", EditorClassIdentifier(o.GetType()));
             WriteFields(m, o, o.GetType(), 0);
             return m;
+        }
+
+        /// <summary>Unity 6 writes the script's class as "Assembly::Namespace.Type" (empty in 2022.3).</summary>
+        internal static string EditorClassIdentifier(Type t)
+        {
+#if UNITY_6000_0_OR_NEWER
+            return t.Assembly.GetName().Name + "::" + t.FullName.Replace('+', '/');
+#else
+            return "";
+#endif
         }
 
         // ------------------------------------------------------------------ managed fields
@@ -269,7 +279,6 @@ namespace MiniUnity
                     if (f.IsNotSerialized || f.GetCustomAttribute<NonSerializedAttribute>() != null) continue;
                     bool sref = f.GetCustomAttribute<SerializeReference>() != null;
                     if (!f.IsPublic && f.GetCustomAttribute<SerializeField>() == null && !sref) continue;
-                    if (f.Name.Contains('<')) continue; // backing fields w/o [field: SerializeField]
                     if (!sref && !IsSerializableFieldType(f.FieldType, 0)) continue;
                     if (!names.Add(f.Name)) continue;
                     list.Add(f);

@@ -116,7 +116,14 @@ namespace MiniUnity
             w.WriteHeader();
             if (prefabRoot != null)
             {
-                foreach (var d in docs.OrderBy(d => d.id)) w.WriteDoc(d.cls, d.id, d.name, d.body, d.stripped);
+                // Unity: each GameObject (by file id) followed by its components in m_Component order, then the other objects
+                var rank = new Dictionary<long, int>();
+                foreach (var go in plain.OfType<GameObject>().OrderBy(g => ids[g]))
+                {
+                    rank[ids[go]] = rank.Count;
+                    foreach (var c in go.m_Components) if (c != null && ids.TryGetValue(c, out var cid)) rank.TryAdd(cid, rank.Count);
+                }
+                foreach (var d in docs.OrderBy(d => rank.TryGetValue(d.id, out var r) ? r : int.MaxValue).ThenBy(d => d.id)) w.WriteDoc(d.cls, d.id, d.name, d.body, d.stripped);
                 return w.ToString();
             }
             int rs = SceneSettingsText.IndexOf("--- !u!104 &2"), re = SceneSettingsText.IndexOf("--- !u!157 &3");
