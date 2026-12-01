@@ -208,7 +208,8 @@ namespace MiniUnity.Agent
                 string goPath = path.Substring(0, slash), comp = path.Substring(slash + 1, dot - slash - 1), method = path.Substring(dot + 1);
                 var go = Play.SceneObjects().FirstOrDefault(g => Hier.Path(g.transform) == goPath || g.name == goPath);
                 var c = go?.m_Components.FirstOrDefault(x => x != null && x.GetType().Name == comp);
-                c?.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(c, null);
+                try { c?.GetType().GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(c, null); }
+                catch (System.Reflection.TargetInvocationException e) { UnityEngine.Debug.LogException(e.InnerException ?? e); }
             }
             Reg("test", "test [--mode editmode|playmode|all] [--assembly a,b] [--filter text] [--category c] [--list] [--frames-timeout n] [--input spec]   run NUnit tests (Unity Test Framework style); --input scripts legacy Input for every PlayMode test (frames from the test start)", a =>
             {
