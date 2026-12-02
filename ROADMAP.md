@@ -283,7 +283,7 @@ trong Editor), `EditorWindow` + `OnGUI` 2 cửa sổ (`LevelBakerWindow`, `TTSWi
 
 | Việc | Lý do | Nếu một ngày cần |
 |---|---|---|
-| Build player (APK / IPA / exe) | Theo yêu cầu | — |
+| Build player đầy đủ (APK / IPA / exe kèm dữ liệu game) | Phần code đã có: `build.player` (Linux x64, Mono / IL2CPP) | Ghi scene / asset ra SerializedFile nhị phân (`globalgamemanagers`, `levelN`, `sharedassets`): đọc đã có (`serialized.dump`), cần viết ngược lại theo type tree của Editor; target Android (Gradle + NDK) / Windows (MSVC hoặc clang-cl) |
 | UI Toolkit runtime (UIElements, 1500 stub) | Repo không có `UIDocument` | Phần managed của UIElements decompile được như uGUI (`managed_types.txt`); cần backend vẽ (UIR) → nối vào `UIRenderer` (mesh + texture + clip), ~1 tuần |
 | Terrain (303 stub), VFX Graph, Cloth, Video Player, NavMesh (AI), XR | Không dùng trong repo | NavMesh: port Recast/Detour (lớn); Terrain: heightmap mesh + splat vào Standard (3 ngày); VideoPlayer: giải mã qua ffmpeg thành texture |
 | Networking runtime (Netcode, Transport) | Không dùng | — |

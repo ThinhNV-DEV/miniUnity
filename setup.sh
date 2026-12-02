@@ -5,6 +5,8 @@
 #   ./setup.sh                    full setup
 #   ./setup.sh --download-unity   Linux (container, CI): download the Unity Editor subset MiniUnity reads (~4 GB stream, ~1.6 GB kept)
 #                                 into .cache/unity/<version>/Editor when no installed Editor of the project's version is found
+#   ./setup.sh --with-linux-il2cpp  also get what build.player needs: il2cpp, the AOT class libraries, the Linux player
+#                                 variations (Linux IL2CPP Build Support module, ~55 MB download) and baselib for il2cpp
 #   ./setup.sh --check            report what is installed / missing / stale, change nothing
 #   ./setup.sh --unity-version 2022.3.62f2 [--unity-revision 7670c08855a9]
 #                                 Editor version to use (default: the project's ProjectVersion.txt, else config/defaults.cfg);
@@ -17,11 +19,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 cd "$MU_HOME"
 mkdir -p "$MU_CACHE"
 step() { echo; echo "== $*"; }
-DOWNLOAD_UNITY=0; CHECK=0; VERSION="${UNITY_VERSION:-}"; REVISION="${UNITY_REVISION:-}"
+DOWNLOAD_UNITY=0; CHECK=0; WITH_IL2CPP=0; VERSION="${UNITY_VERSION:-}"; REVISION="${UNITY_REVISION:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --download-unity) DOWNLOAD_UNITY=1;;
     --check) CHECK=1;;
+    --with-linux-il2cpp) WITH_IL2CPP=1;;
     --unity-version) VERSION="${2:?--unity-version needs a version, e.g. 2022.3.62f2}"; shift;;
     --unity-version=*) VERSION="${1#*=}";;
     --unity-revision) REVISION="${2:?--unity-revision needs the changeset, e.g. 7670c08855a9}"; shift;;
@@ -56,6 +59,11 @@ if [ "$CHECK" = 1 ]; then
   echo "MiniUnity setup check (project ${UNITY_PROJECT:-none: standalone}, Unity $VERSION)"
   if command -v dotnet >/dev/null && dotnet --list-sdks | grep -q '^8\.'; then ok ".NET 8 SDK" "$(dotnet --version)"; else ok ".NET 8 SDK" "MISSING (setup.sh installs it)"; fi
   if find_editor; then ok "Unity Editor" "$UNITY_EDITOR"; else ok "Unity Editor" "MISSING ($VERSION; install it, set UNITY_EDITOR, or setup.sh --download-unity)"; fi
+  if [ -n "${UNITY_EDITOR:-}" ]; then
+    D="$UNITY_EDITOR/Data"; [ -d "$D" ] || D="$UNITY_EDITOR"
+    if [ -f "$D/il2cpp/build/baselib/release_linux64/baselib.a" ] && command -v clang++ >/dev/null; then ok "build.player (il2cpp)" "ready"
+    else ok "build.player (il2cpp)" "not set up (setup.sh --with-linux-il2cpp; needs clang++)"; fi
+  fi
   for p in com.unity.timeline com.unity.textmeshpro com.unity.cinemachine com.unity.ugui com.unity.test-framework com.unity.ext.nunit com.unity.postprocessing litmotion; do
     [ -d "$MU_CACHE/packages/$p" ] && ok "package $p" "$(cat "$MU_CACHE/packages/$p/.version" 2>/dev/null || echo present)" || ok "package $p" "MISSING"
   done
@@ -87,12 +95,33 @@ if ! find_editor && [ "$DOWNLOAD_UNITY" = 1 ]; then
   url="https://download.unity3d.com/download_unity/$REVISION/LinuxEditorInstaller/Unity-$VERSION.tar.xz"
   echo "downloading the Editor subset from $url (no license needed: only managed DLLs, reference assemblies and built-in packages are read)"
   curl -sSfL "$url" | tar -xJ -C "$dest" --wildcards 'Editor/Data/Managed/*' 'Editor/Data/MonoBleedingEdge/lib/mono/4.7.1-api/*' 'Editor/Data/NetStandard/*' \
-      'Editor/Data/Resources/PackageManager/BuiltInPackages/*' 'Editor/Data/Resources/unity_builtin_extra' 'Editor/Data/UnityReferenceAssemblies/*'
+      'Editor/Data/Resources/PackageManager/BuiltInPackages/*' 'Editor/Data/Resources/unity_builtin_extra' 'Editor/Data/UnityReferenceAssemblies/*' \
+      $([ "$WITH_IL2CPP" = 1 ] && echo "Editor/Data/il2cpp/* Editor/Data/MonoBleedingEdge/lib/mono/unityaot-linux/* Editor/Data/MonoBleedingEdge/lib/mono/unityjit-linux/* Editor/Data/PlaybackEngines/LinuxStandaloneSupport/*")
   [ -d "$dest/Editor/Data/Managed/UnityEngine" ] || { echo "download incomplete"; exit 1; }
   UNITY_EDITOR="$dest/Editor"
 fi
 find_editor || { echo "Unity $VERSION Editor not found. Install it (Unity Hub), set UNITY_EDITOR=<.../Editor>, or on Linux run ./setup.sh --download-unity."; exit 1; }
 DATA="$UNITY_EDITOR/Data"; [ -d "$DATA" ] || DATA="$UNITY_EDITOR"
+
+# ---------------------------------------------------------------- 2b. build.player (IL2CPP): player variations + baselib
+if [ "$WITH_IL2CPP" = 1 ]; then
+  step "Linux IL2CPP Build Support"
+  VAR="$DATA/PlaybackEngines/LinuxStandaloneSupport/Variations"
+  [ -x "$DATA/il2cpp/build/deploy/il2cpp" ] || { echo "il2cpp missing from the Editor: re-run with --download-unity (fresh .cache/unity) or install the Editor with Linux IL2CPP support"; exit 1; }
+  if [ ! -f "$VAR/linux64_player_nondevelopment_il2cpp/baselib.a" ]; then
+    [ -n "$REVISION" ] || { echo "the module download needs the Editor revision: --unity-revision <changeset>"; exit 1; }
+    url="https://download.unity3d.com/download_unity/$REVISION/LinuxEditorTargetInstaller/UnitySetup-Linux-IL2CPP-Support-for-Editor-$VERSION.tar.xz"
+    echo "downloading $url (no license needed)"
+    curl -sSfL "$url" | tar -xJ -C "$(dirname "$UNITY_EDITOR")"
+  fi
+  # il2cpp links baselib from il2cpp/build/baselib/<config>_linux64 (the Editor fills it from the player variation)
+  for c in release:nondevelopment debug:development; do
+    mkdir -p "$DATA/il2cpp/build/baselib/${c%%:*}_linux64"
+    cp "$VAR/linux64_player_${c#*:}_il2cpp/baselib.a" "$DATA/il2cpp/build/baselib/${c%%:*}_linux64/baselib.a"
+  done
+  command -v clang++ >/dev/null || echo "warning: clang++ not found; build.player --backend il2cpp compiles the generated C++ with the system clang"
+  echo "IL2CPP player build ready"
+fi
 MANAGED="$DATA/Managed/UnityEngine"
 echo "using $UNITY_EDITOR (project wants $VERSION)"
 

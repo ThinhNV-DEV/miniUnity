@@ -77,7 +77,10 @@ namespace MiniUnity.Agent
 
     public static class ProjectCompiler
     {
-        public static string OutDir => Ua.Abs("Library/MiniUnity/ScriptAssemblies");
+        public static string OutDir => playerOutDir ?? Ua.Abs("Library/MiniUnity/ScriptAssemblies");
+        static string playerOutDir;   // set while Build() compiles a player (separate cache: different defines and references)
+        public static string PlayerOutDir(ProjectModel m) =>
+            Ua.Abs($"Library/MiniUnity/PlayerScriptAssemblies/{m.PlayerTarget}_{m.Backend}{(m.Development ? "_dev" : "")}");
 
         // ------------------------------------------------------------------ discovery
         public sealed class ProjectModel
@@ -92,11 +95,21 @@ namespace MiniUnity.Agent
             public string Platform;
             public HashSet<string> Testables = new();
             public bool Net48;   // PlayerSettings apiCompatibilityLevel = .NET Framework
+            // player build (build.player): no UNITY_EDITOR, Editor/test assemblies excluded, runtime-only engine references
+            public bool Player, Development;
+            public string Backend = "mono";            // mono | il2cpp
+            public string PlayerTarget = "LinuxStandalone64";   // Unity's asmdef platform name
         }
 
-        public static ProjectModel Discover(string platform = null)
+        public static ProjectModel Discover(string platform = null) => Discover(platform, null);
+
+        /// <summary>Project model for a player build: same discovery, player defines and player assembly selection.</summary>
+        public static ProjectModel DiscoverPlayer(string target, string backend, bool development) =>
+            Discover("Standalone", new ProjectModel { Platform = "Standalone", Player = true, PlayerTarget = target, Backend = backend, Development = development });
+
+        static ProjectModel Discover(string platform, ProjectModel preset)
         {
-            var m = new ProjectModel { Platform = platform ?? "Standalone" };
+            var m = preset ?? new ProjectModel { Platform = platform ?? "Standalone" };
             var warn = new List<string>();
             SortedDictionary<string, UaCommands.Resolved> pkgs;
             try { pkgs = UaCommands.Resolve(true, warn); } catch (Exception e) { pkgs = new(); warn.Add("packages: " + e.Message); }
@@ -202,8 +215,19 @@ namespace MiniUnity.Agent
             {
                 var defs = AssemblyDefines(m, a);
                 if (a.Files.Count == 0) { a.Excluded = true; a.ExcludedWhy = "no scripts"; continue; }
-                if (!a.Predefined && a.IncludePlatforms.Count > 0 && !a.IncludePlatforms.Contains("Editor")) { a.Excluded = true; a.ExcludedWhy = "not compiled for the Editor (includePlatforms)"; continue; }
-                if (a.ExcludePlatforms.Contains("Editor")) { a.Excluded = true; a.ExcludedWhy = "excludePlatforms: Editor"; continue; }
+                if (m.Player)
+                {
+                    // a player contains neither Editor code nor tests
+                    if (a.Editor) { a.Excluded = true; a.ExcludedWhy = "Editor assembly (player build)"; continue; }
+                    if (a.IsTest) { a.Excluded = true; a.ExcludedWhy = "test assembly (player build)"; continue; }
+                    if (!a.Predefined && a.IncludePlatforms.Count > 0 && !a.IncludePlatforms.Contains(m.PlayerTarget)) { a.Excluded = true; a.ExcludedWhy = $"not compiled for {m.PlayerTarget} (includePlatforms)"; continue; }
+                    if (a.ExcludePlatforms.Contains(m.PlayerTarget)) { a.Excluded = true; a.ExcludedWhy = $"excludePlatforms: {m.PlayerTarget}"; continue; }
+                }
+                else
+                {
+                    if (!a.Predefined && a.IncludePlatforms.Count > 0 && !a.IncludePlatforms.Contains("Editor")) { a.Excluded = true; a.ExcludedWhy = "not compiled for the Editor (includePlatforms)"; continue; }
+                    if (a.ExcludePlatforms.Contains("Editor")) { a.Excluded = true; a.ExcludedWhy = "excludePlatforms: Editor"; continue; }
+                }
                 var bad = a.DefineConstraints.FirstOrDefault(c => !EvalConstraint(c, defs));
                 if (bad != null) { a.Excluded = true; a.ExcludedWhy = "defineConstraints: " + bad; continue; }
                 if (a.IsTest && a.Package != null && !m.Testables.Contains(a.Package)) { a.Excluded = true; a.ExcludedWhy = "package tests (not in manifest testables)"; }
@@ -316,6 +340,13 @@ namespace MiniUnity.Agent
                 "DEBUG", "TRACE", "UNITY_SERVER_FALSE", "ENABLE_AUDIO", "ENABLE_CLOTH", "ENABLE_PHYSICS", "ENABLE_UNITYEVENTS", "ENABLE_CLOUD_SERVICES", "ENABLE_UNET",
                 "UNITY_TEAM_LICENSE", "ENABLE_MANAGED_JOBS", "ENABLE_BURST_AOT", "ENABLE_UNITY_COLLECTIONS_CHECKS", "ENABLE_TEXTURE_STREAMING", "ENABLE_RUNTIME_GI" }) d.Add(x);
             d.Add(OperatingSystem.IsWindows() ? "UNITY_EDITOR_WIN" : OperatingSystem.IsMacOS() ? "UNITY_EDITOR_OSX" : "UNITY_EDITOR_LINUX");
+            if (m.Player)
+            {
+                // player scripts: no Editor defines; DEBUG/TRACE/assertions only in development builds; scripting backend
+                foreach (var x in new[] { "UNITY_EDITOR", "UNITY_EDITOR_WIN", "UNITY_EDITOR_OSX", "UNITY_EDITOR_LINUX", "UNITY_TEAM_LICENSE", "DEBUG", "TRACE", "UNITY_ASSERTIONS" }) d.Remove(x);
+                if (m.Development) { d.Add("DEVELOPMENT_BUILD"); d.Add("UNITY_ASSERTIONS"); d.Add("ENABLE_PROFILER"); }
+                if (m.Backend == "il2cpp") { d.Remove("ENABLE_MONO"); d.Add("ENABLE_IL2CPP"); }
+            }
             var plat = m.Platform.ToLowerInvariant();
             string group = "Standalone";
             if (plat.StartsWith("android")) { d.Add("UNITY_ANDROID"); d.Add("UNITY_ANDROID_API"); group = "Android"; }
@@ -335,7 +366,12 @@ namespace MiniUnity.Agent
                 if (input is 0 or 2) d.Add("ENABLE_LEGACY_INPUT_MANAGER");
                 if (input is 1 or 2) d.Add("ENABLE_INPUT_SYSTEM");
             }
-            if (m.PackageDirs.ContainsKey("com.unity.test-framework")) d.Add("UNITY_INCLUDE_TESTS");
+            if (m.PackageDirs.ContainsKey("com.unity.test-framework") && !m.Player) d.Add("UNITY_INCLUDE_TESTS");
+            if (m.Player)   // the platform is a standalone player of the host OS family chosen by the target, not the Editor's OS
+            {
+                foreach (var x in new[] { "UNITY_STANDALONE_WIN", "UNITY_STANDALONE_OSX", "UNITY_STANDALONE_LINUX" }) d.Remove(x);
+                d.Add(m.PlayerTarget.StartsWith("Windows") ? "UNITY_STANDALONE_WIN" : m.PlayerTarget.StartsWith("macOS") ? "UNITY_STANDALONE_OSX" : "UNITY_STANDALONE_LINUX");
+            }
         }
 
         public static HashSet<string> AssemblyDefines(ProjectModel m, UAssembly a)
@@ -431,6 +467,14 @@ namespace MiniUnity.Agent
 
         public static BuildResult Build(ProjectModel m, IEnumerable<string> only = null, bool emit = true)
         {
+            if (!m.Player) return BuildCore(m, only, emit);
+            playerOutDir = PlayerOutDir(m);
+            try { return BuildCore(m, only, emit); }
+            finally { playerOutDir = null; }
+        }
+
+        static BuildResult BuildCore(ProjectModel m, IEnumerable<string> only, bool emit)
+        {
             EnsureEngineRefs();
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var live = m.Assemblies.Where(a => !a.Excluded).ToList();
@@ -455,7 +499,7 @@ namespace MiniUnity.Agent
                 bool editorProfile = a.Editor || (a.Predefined && a.Name.Contains("Editor")) || m.Net48;
                 var refs = new List<MetadataReference>(editorProfile ? net48 : netstd);
                 if (editorProfile) { defs.Remove("NET_STANDARD_2_1"); defs.Remove("NET_STANDARD"); defs.Remove("NETSTANDARD2_1"); defs.Remove("NETSTANDARD"); defs.Add("NET_4_6"); defs.Add("NET_UNITY_4_8"); }
-                if (!a.NoEngineRefs) refs.AddRange(engineEditor);   // Editor compilation: runtime assemblies see UnityEditor too (#if UNITY_EDITOR)
+                if (!a.NoEngineRefs) refs.AddRange(m.Player ? engineRuntime : engineEditor);   // Editor compilation: runtime assemblies see UnityEditor too (#if UNITY_EDITOR)
                 // ILPostProcessor assemblies (*.CodeGen) compile against Unity.CompilationPipeline.Common
                 if (a.Name.EndsWith(".CodeGen") && codegen != null) refs.Add(codegen);
                 var allPlugins = m.PluginDlls.Concat(m.ExplicitPlugins.Select(e => e.path));
@@ -500,8 +544,10 @@ namespace MiniUnity.Agent
                 var trees = a.Files.Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(f), parse, path: f, encoding: Encoding.UTF8)).ToList();
                 // Unity grants packages access to engine internals ([InternalsVisibleTo]); in MiniUnity's runtime those members live in
                 // MiniUnity.dll, so the emitted DLL asks the runtime to skip access checks against it (ignored by Unity's own compiler)
-                if (emit) trees.Add(CSharpSyntaxTree.ParseText(AccessShim, parse, path: AccessShimPath, encoding: Encoding.UTF8));
-                var opts = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: a.Unsafe || a.Predefined, optimizationLevel: OptimizationLevel.Debug,
+                // (a player runs on Unity's runtime, not MiniUnity's, so it gets no shim)
+                if (emit && !m.Player) trees.Add(CSharpSyntaxTree.ParseText(AccessShim, parse, path: AccessShimPath, encoding: Encoding.UTF8));
+                var opts = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: a.Unsafe || a.Predefined,
+                    optimizationLevel: m.Player && !m.Development ? OptimizationLevel.Release : OptimizationLevel.Debug,
                     specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic> { ["CS1701"] = ReportDiagnostic.Suppress, ["CS1702"] = ReportDiagnostic.Suppress, ["CS1705"] = ReportDiagnostic.Suppress },
                     assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default, nullableContextOptions: NullableContextOptions.Disable);
                 // deterministic: the same sources give the same bytes, so an unchanged API keeps dependents' stamps (see Stamp)

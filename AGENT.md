@@ -59,6 +59,7 @@ compile tăng dần rồi nạp như `play`, cần Unity Editor; project lỗi c
 | Test | `test [--mode editmode\|playmode\|all] [--filter] [--category] [--list] [--input …]` | NUnit + Unity Test Framework: `[Test]`, `[TestCase]`, `[TestCaseSource]`, `[UnityTest]`, SetUp/TearDown (cả Unity\*), OneTimeSetUp, `[Ignore]`, `[Explicit]`, `[Category]`, `LogAssert` |
 | Runtime | `play <scene> [--frames n \| --seconds s] [--watch …] [--input …] [--audio-out mix.wav] [--size WxH] [--screenshot f.png[@t1,t2]] [--call "Obj/Comp.Method@t"]` | Xem bên dưới |
 | Bench | `bench [--only physics3d,physics2d,raycast,animation,render3d] [--bodies n] [--frames n] [--size WxH] [--scene s.unity] [--png f.png]` | Đo ms/frame và cấp phát của tải cố định dựng trong bộ nhớ; `digest` là hash bit-chính-xác (so trước/sau khi tối ưu) |
+| Build player | `build.player [--backend il2cpp\|mono] [--development] [--out dir] [--product name] [--scripts-only] [--keep-symbols] [--jobs n]` | Xem §Build player. Cần `setup.sh --with-linux-il2cpp` và `clang++` cho IL2CPP |
 | Log | `log.analyze <file>` | Editor.log / Player.log / log CI: lỗi compile, exception gom nhóm kèm frame đầu tiên trong project |
 
 ## Compile
@@ -216,3 +217,22 @@ MiniUnity: `UNITY_PROJECT=$PWD/.. ./ua.sh test --filter BlockExit.Tests` (23 tes
 | `python3 tests/run_fixtures.py` | 104 fixture runtime (`tests/fixtures`: physics 3D / 2D, joint, wheel, articulation, Animator, humanoid IK, audio, mixer, input, particle, profiler) qua `ua test`; fixture nào có dòng `Run with: … --input "…"` được chạy lại với input đó |
 | `python3 tests/roundtrip.py` | mọi file YAML git theo dõi được đọc rồi ghi lại giống hệt từng byte |
 | `python3 tests/run_oracle.py` | **oracle test** (`tests/oracle/*.cs`): cùng phép đo chạy trên Unity thật và MiniUnity, `Oracle.Report(key, value, tolerance)`; so MiniUnity với giá trị Unity đã commit ở `tests/oracle/expected.json`. Lấy giá trị Unity: `--make-unity-project DIR` → mở bằng Unity 2022.3, chạy mọi PlayMode test (hoặc `Unity -batchmode -projectPath DIR -runTests -testPlatform PlayMode`) → `--import DIR`. Khoá chưa có giá trị Unity được liệt kê là "no reference" |
+
+## Build player
+
+`build.player` build **phần code** của một player Linux x64 mà không cần Unity Editor chạy (không cần license):
+
+1. Compile script như khi build player: không có `UNITY_EDITOR` / `DEBUG` (trừ `--development`: `DEVELOPMENT_BUILD`), bỏ
+   assembly Editor và test, chỉ tham chiếu `UnityEngine.*` runtime, `ENABLE_IL2CPP` hoặc `ENABLE_MONO` theo backend,
+   tôn trọng `includePlatforms` / `excludePlatforms` (`LinuxStandalone64`). Cache riêng: `Library/MiniUnity/PlayerScriptAssemblies/`.
+2. Mono: `<Product>_Data/Managed/*.dll` + class library `unityjit-linux`.
+   IL2CPP: chạy `il2cpp` của Editor để chuyển sang C++ và ghi build graph (`bee.dag.json`), rồi MiniUnity tự chạy graph đó
+   (đúng lệnh clang / link của Unity, song song, chỉ chạy lại action có lệnh đổi). Lý do: trên Linux ngoài Editor,
+   `il2cpp` và `bee_backend` treo ở bước bắt tay sau khi build xong. Kết quả: `GameAssembly.so` (mặc định bỏ debug info,
+   `--keep-symbols` để giữ) và `<Product>_Data/il2cpp_data/Metadata/global-metadata.dat`. Class library còn thiếu được
+   thêm dần theo lỗi `MissingAssemblyException` của il2cpp (chưa chạy UnityLinker nên binary lớn hơn build của Unity).
+3. Bố cục như Unity: `<out>/<Product>`, `UnityPlayer.so`, `<Product>_Data/` (từ player variation), cộng
+   `<Product>_Data/MiniUnityBuild.json`.
+
+Chưa làm: ghi scene / asset ra `globalgamemanagers`, `levelN`, `sharedassets*.assets`, `resources.assets`. Player chạy được
+binary nhưng không có dữ liệu game, nên kết quả luôn có `"runnable": false` và danh sách `notSerialized`.

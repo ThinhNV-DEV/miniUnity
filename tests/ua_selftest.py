@@ -362,6 +362,19 @@ public class PlayTests
         r = ua3("compile"); check(r["success"] and r["errors"] == 0, "compile clean after removing the broken assembly")
         r = ua3("compile.assemblies"); names = [x["name"] for x in r["assemblies"]]
         check("Game" in names and "UnityEngine.TestRunner" in names, "compile.assemblies (project asmdef + package assemblies)")
+        # build.player (code-only player build): player defines, Editor/test assemblies left out, Linux layout
+        r = ua3("build.player", "--backend", "mono", "--out", "Builds/SelftestMono")
+        if not r.get("ok") and "variation" in (r.get("error") or ""):
+            print("  skip build.player: no Linux player variation in this Editor (setup.sh --with-linux-il2cpp)")
+        else:
+            excluded = {x["name"] for x in r.get("scripts", {}).get("excluded", [])}
+            built = {x["name"] for x in r.get("scripts", {}).get("assemblies", [])}
+            managed = os.path.join(p3, "Builds/SelftestMono", r.get("product", "?") + "_Data", "Managed")
+            check(r.get("success") and "Game" in built and {"Tests", "PlayTests"} <= excluded
+                  and "UNITY_EDITOR" not in r["scripts"]["defines"] and "ENABLE_MONO" in r["scripts"]["defines"]
+                  and os.path.exists(os.path.join(managed, "Game.dll")) and not os.path.exists(os.path.join(managed, "Tests.dll"))
+                  and r.get("runnable") is False and "globalgamemanagers" in r.get("notSerialized", []),
+                  "build.player --backend mono: player defines, Editor/test assemblies excluded, Managed/ layout, reports missing game data")
         r = ua3("test")
         res = {t["name"]: t for t in r.get("tests", [])}
         check(r["ok"] and r["total"] == 10 and r["passed"] == 6 and r["failed"] == 3 and r["skipped"] == 1, "test: 6 passed, 3 failed, 1 skipped")

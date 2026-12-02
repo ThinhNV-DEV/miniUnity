@@ -24,6 +24,7 @@ namespace MiniUnity.Agent
             RegisterApiGap();
             RegisterSerialized();
             RegisterEditorWindows();
+            RegisterPlayerBuild();
         }
         static partial void RegisterBuild();
 
