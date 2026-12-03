@@ -66,7 +66,19 @@ namespace UnityEngine
         internal bool m_RectClipping; internal Rect m_ClipRect;
         internal MiniUnity.MeshSnapshot m_Mesh;
         public bool cull { get => m_Cull; set => m_Cull = value; }
-        public bool hasMoved => false;
+        // native flags a renderer whose transform changed since the last check (RectMask2D re-culls only these)
+        Matrix4x4 m_LastMatrix; bool m_HasMatrix;
+        public bool hasMoved
+        {
+            get
+            {
+                if (m_Destroyed) return false;
+                var m = m_GameObject.m_Transform.localToWorldMatrix;
+                if (m_HasMatrix && m == m_LastMatrix) return false;
+                m_HasMatrix = true; m_LastMatrix = m;
+                return true;
+            }
+        }
         public bool hasPopInstruction { get; set; }
         public bool hasRectClipping => m_RectClipping;
         /// <summary>Draw order within the root canvas (depth-first over the active hierarchy, as the native canvas batches it);
