@@ -47,8 +47,9 @@ namespace UnityEditor
             result = null;
             if (s_Memory.TryGetValue(name, out var mem)) { result = mem as T; return result != null; }
             var f = Load(); if (f == null) return false;
-            if (Config(f)[name] is not YMap r) return false;
-            var path = AssetIndex.PathOf(Serializer.Str(r["guid"]));
+            var guid = Config(f)[name] switch { YRef r => r.Raw ? r.Guid : AssetIndex.GuidOf(AssetDatabase.GetAssetPath(r.Target)), YMap m => Serializer.Str(m["guid"]), _ => null };
+            if (string.IsNullOrEmpty(guid)) return false;
+            var path = AssetIndex.PathOf(guid);
             if (string.IsNullOrEmpty(path)) return false;
             result = AssetDatabase.LoadAssetAtPath<T>(path);
             return result != null;

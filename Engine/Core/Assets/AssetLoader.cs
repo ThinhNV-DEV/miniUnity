@@ -38,6 +38,8 @@ namespace MiniUnity
             }
             return Path.Combine(Root, assetPath);
         }
+        /// <summary>Package name → its folder (embedded under Packages/ or in Library/PackageCache).</summary>
+        public static IReadOnlyDictionary<string, string> PackageDirs() { EnsurePackages(); return packageDirs; }
         public static string GuidOf(string path)
         {
             Ensure();

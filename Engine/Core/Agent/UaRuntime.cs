@@ -21,6 +21,8 @@ namespace MiniUnity.Agent
     public static class RuntimeHost
     {
         static readonly Dictionary<string, string> facades = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The compiled project of this run (CompilationPipeline.GetAssemblies reads it).</summary>
+        public static ProjectCompiler.ProjectModel Project;
         static readonly Dictionary<string, string> projectDlls = new(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
         static bool hooked;
@@ -139,6 +141,7 @@ namespace MiniUnity.Agent
         /// <summary>Load the compiled project assemblies (all, or the given ones and their references) into this process.</summary>
         public static List<Assembly> LoadProject(ProjectCompiler.ProjectModel m, IEnumerable<UAssembly> assemblies)
         {
+            Project = m;
             EnsureFacades();
             Environment.SetEnvironmentVariable("UNITY_BURST_DISABLE_COMPILATION", "1");   // Burst jobs / function pointers run as managed code
             foreach (var a in m.Assemblies.Where(x => x.OutputPath != null && File.Exists(x.OutputPath))) projectDlls[a.Name] = a.OutputPath;

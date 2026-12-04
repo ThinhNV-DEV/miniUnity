@@ -22,3 +22,5 @@ InputModule
 GridModule
 TilemapModule
 VideoModule
+AssetBundleModule
+UnityAnalyticsCommonModule

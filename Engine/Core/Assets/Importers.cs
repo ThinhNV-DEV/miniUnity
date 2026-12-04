@@ -101,6 +101,9 @@ namespace MiniUnity
                     Add(8300000, clip, true);
                     break;
                 }
+                case ".mp4": case ".m4v": case ".mov": case ".webm": case ".avi": case ".ogv": case ".mpg": case ".mpeg": case ".wmv": case ".asf": case ".dv":
+                    Add(32900000, UnityEngine.Video.VideoClip.FromFile(AssetIndex.Abs(la.Path)), true);
+                    break;
                 case ".shader":
                     Add(4800000, new Shader(), true);
                     break;

@@ -22,13 +22,13 @@ Dùng qua:
 | Đọc / sửa / tạo / xoá scene, Hierarchy, GameObject, Transform; thêm / xoá component, đọc / sửa serialized field | Retarget clip humanoid (muscle), Avatar từ FBX; jacobian / inverse dynamics của ArticulationBody |
 | Prefab, prefab instance (override như Unity: modifications, added / removed component và GameObject), ScriptableObject | Input thiết bị thật (chỉ có input kịch bản `--input`); gamepad trong package Input System |
 | Asset: tìm kiếm, import (`.meta`), move / copy / delete giữ tham chiếu, GUID, importer settings, ProjectSettings, tags / layers, Build Settings | Pixel trong player loop (callback render có, rasterize theo yêu cầu: screenshot / record); post-processing stack, reflection probe, skybox, lightmap |
-| Package Manager: resolve, thêm / xoá, tải source; Addressables: group, entry, label, schema, phân tích dependency | Build player (APK / IPA / exe) |
+| Package Manager: resolve, thêm / xoá, tải source; Addressables: group, entry, label, schema, phân tích dependency; Play mode nạp asset Addressables như Editor (Fast Mode / "Use Asset Database") | Build player (APK / IPA / exe); Addressables build AssetBundle (Packed Play Mode) |
 | Compile C# theo luật của Unity (asmdef, define, platform), lỗi kèm `file:line`, compile tăng dần | API Unity chưa có cài đặt: ném `NotImplementedException("Type.Member")` (xem §Thêm API còn thiếu) |
 | Chạy EditMode / PlayMode test (NUnit + Unity Test Framework), Play scene (player loop, coroutine, job system, NativeArray), thu exception | Effect trong AudioMixer (group chỉ có volume, mute, solo, snapshot, exposed parameter; filter component trên GameObject thì có) |
 | Mô phỏng physics 3D (theo PhysX, có CCD, WheelCollider, joint projection) và 2D (port Box2D, có TOI / bullet), Animator / Animation (avatar mask, API soạn controller), dòng thời gian audio (WAV / Ogg / MP3, AudioMixer, log + mix WAV), legacy Input theo InputManager và package Input System (backend native), ArticulationBody, humanoid IK, PlayerLoop tuỳ biến, PlayerPrefs, nhiều scene | |
 | Phân tích Editor.log / Player.log | |
 | Chạy code Editor của project: `[MenuItem]`, `AssetDatabase`, `PrefabUtility`, `EditorSceneManager.SaveScene`, Timeline (`PlayableDirector.Evaluate` thật) | |
-| Render phần mềm `Camera.Render()`: uGUI + TextMeshPro, SpriteRenderer, 3D (Standard, bóng đổ, fog) – sai khác Unity ~35–43 dB PSNR; ảnh chụp game (`play --screenshot`) và quay video Timeline ra MP4 (`record.sh`) | |
+| Render phần mềm `Camera.Render()`: uGUI + TextMeshPro, SpriteRenderer, 3D (Standard, bóng đổ, fog) – sai khác Unity ~35–43 dB PSNR; ảnh chụp game (`play --screenshot`) và quay video Timeline ra MP4 (`record.sh`); VideoClip / VideoPlayer giải mã bằng ffmpeg vào RenderTexture | Âm thanh của VideoPlayer, render mode camera plane / material override |
 
 ## Yêu cầu
 

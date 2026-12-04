@@ -52,6 +52,7 @@ namespace MiniUnity
         {
             IsPlaying = false; Time = UnscaledTime = FixedTime = 0; Frame = 0; TimeScale = 1;
             RemoveSyncContext();
+            UnityEngine.Video.VideoPlayer.CloseAll();
             ResetRender();
             Input.Clear(); routines.Clear(); byHandle.Clear(); invokes.Clear(); started.Clear(); Log.Clear(); Exceptions.Clear(); pendingDestroy.Clear();
             Physics3D.PhysicsWorld.Reset();
@@ -122,6 +123,7 @@ namespace MiniUnity
             IsPlaying = true;
             Time = UnscaledTime = FixedTime = 0; Frame = 0;
             InstallSyncContext();   // awaited Tasks resume on the main thread, as under UnitySynchronizationContext
+            EditorPlayModeHooks();
             // [RuntimeInitializeOnLoadMethod] before the first scene wakes up (UniTask's PlayerLoopHelper, VContainer, …)
             foreach (var lt in new[] { RuntimeInitializeLoadType.SubsystemRegistration, RuntimeInitializeLoadType.AfterAssembliesLoaded,
                          RuntimeInitializeLoadType.BeforeSplashScreen, RuntimeInitializeLoadType.BeforeSceneLoad }) RunInitializeOnLoad(lt);
@@ -134,6 +136,18 @@ namespace MiniUnity
             Audio.AudioSystem.CheckPlayOnAwake();
             foreach (var d in Directors()) if (d.playOnAwake && d.playableAsset != null) { d.time = d.initialTime; d.Play(); }
             RunInitializeOnLoad(RuntimeInitializeLoadType.AfterSceneLoad);   // after Awake / OnEnable, before Start
+        }
+
+        /// <summary>Editor work Unity does on ExitingEditMode that play-mode code depends on: Addressables builds its active
+        /// play mode script (Fast Mode puts "GUID:&lt;settings&gt;" in SessionState so the runtime loads assets through the AssetDatabase).</summary>
+        static void EditorPlayModeHooks()
+        {
+            var t = TypeCache.ProjectAssemblies.Select(a => a.GetType("UnityEditor.AddressableAssets.Build.AddressablesBuildScriptHooks", false)).FirstOrDefault(x => x != null);
+            var m = t?.GetMethod("OnEditorPlayModeChanged", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            if (m == null) return;
+            try { m.Invoke(null, new object[] { UnityEditor.PlayModeStateChange.ExitingEditMode }); }
+            catch (TargetInvocationException tie) { Report(tie.InnerException ?? tie, "AddressablesBuildScriptHooks.OnEditorPlayModeChanged"); }
+            catch (Exception e) { Report(e, "AddressablesBuildScriptHooks.OnEditorPlayModeChanged"); }
         }
 
         /// <summary>Static methods marked [RuntimeInitializeOnLoadMethod(loadType)] in the project's assemblies (packages included).
@@ -261,6 +275,7 @@ namespace MiniUnity
                 catch (Exception e) { Report(e, "PlayableDirector"); }
             }
             PlayableRuntime.Tick(DeltaTime, UnscaledDeltaTime);   // graphs started with PlayableGraph.Play
+            UnityEngine.Video.VideoPlayer.TickAll(DeltaTime);   // Update.VideoPlayerUpdate
             Anim.AnimationSystem.Tick(DeltaTime, UnscaledDeltaTime, false);   // Animator / Animation (PreLateUpdate)
             UnityEngine.ParticleSystem.TickAll(DeltaTime, UnscaledDeltaTime);   // PreLateUpdate.ParticleSystemBeginUpdateAll
             UnityEngine.LowLevel.PlayerLoop.RunPhase(typeof(UnityEngine.PlayerLoop.PreLateUpdate));

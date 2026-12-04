@@ -321,6 +321,33 @@ namespace UnityEditor
     public partial class BuildPipeline
     {
         public static bool isBuildingPlayer => false;
+        public static BuildTargetGroup GetBuildTargetGroup(BuildTarget platform) => platform switch
+        {
+            BuildTarget.Android => BuildTargetGroup.Android,
+            BuildTarget.iOS => BuildTargetGroup.iOS,
+            BuildTarget.WebGL => BuildTargetGroup.WebGL,
+            BuildTarget.tvOS => BuildTargetGroup.tvOS,
+            BuildTarget.PS4 => BuildTargetGroup.PS4,
+            BuildTarget.PS5 => BuildTargetGroup.PS5,
+            BuildTarget.XboxOne => BuildTargetGroup.XboxOne,
+            BuildTarget.Switch => BuildTargetGroup.Switch,
+            BuildTarget.StandaloneWindows or BuildTarget.StandaloneWindows64 or BuildTarget.StandaloneOSX or BuildTarget.StandaloneLinux64 => BuildTargetGroup.Standalone,
+            _ => BuildTargetGroup.Unknown,
+        };
+    }
+
+    // The editor of a MiniUnity run targets the desktop it runs on, as a fresh Unity project does.
+    public partial class EditorUserBuildSettings
+    {
+        static BuildTarget? standalone;
+        static BuildTargetGroup? group;
+        static BuildTarget Host => System.OperatingSystem.IsWindows() ? BuildTarget.StandaloneWindows64
+            : System.OperatingSystem.IsMacOS() ? BuildTarget.StandaloneOSX : BuildTarget.StandaloneLinux64;
+        public static BuildTarget activeBuildTarget => Host;
+        public static BuildTarget selectedStandaloneTarget { get => standalone ?? Host; set => standalone = value; }
+        public static BuildTargetGroup selectedBuildTargetGroup { get => group ?? BuildTargetGroup.Standalone; set => group = value; }
+        public static bool development { get; set; }
+        public static string[] activeScriptCompilationDefines => Array.Empty<string>();
     }
 
     public sealed partial class EditorApplication
@@ -594,5 +621,24 @@ namespace UnityEditor.SceneManagement
             return true;
         }
         public static void MoveGameObjectToScene(GameObject go, Scene scene) => UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+    }
+}
+
+namespace UnityEditor
+{
+    // Editor analytics are off: nothing is sent, every send reports AnalyticsDisabled.
+    public static partial class EditorAnalytics
+    {
+        const UnityEngine.Analytics.AnalyticsResult Off = UnityEngine.Analytics.AnalyticsResult.AnalyticsDisabled;
+        public static bool enabled { get => false; set { } }
+        public static bool recordEventsEnabled { get => false; set { } }
+        public static bool SendAnalyticsEventsImmediately { get => false; set { } }
+        public static UnityEngine.Analytics.AnalyticsResult SendAnalytic(UnityEngine.Analytics.IAnalytic analytic) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult SendAnalytic(UnityEngine.Analytics.Analytic analytic, System.Reflection.Assembly assembly) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult RegisterEventWithLimit(string eventName, int maxEventPerHour, int maxItems, string vendorKey) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult RegisterEventWithLimit(string eventName, int maxEventPerHour, int maxItems, string vendorKey, int ver) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult SendEventWithLimit(string eventName, object parameters) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult SendEventWithLimit(string eventName, object parameters, int ver) => Off;
+        public static UnityEngine.Analytics.AnalyticsResult SetEventWithLimitEndPoint(string eventName, string endPoint, int ver) => Off;
     }
 }
