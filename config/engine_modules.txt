@@ -21,3 +21,4 @@ VehiclesModule
 InputModule
 GridModule
 TilemapModule
+VideoModule

@@ -707,12 +707,13 @@ namespace MiniUnity
         /// _StraightAlphaInput is on) times the vertex colour, which carries rgb already multiplied by alpha.</summary>
         sealed class UIPremultiplied : Shading
         {
-            readonly bool straight; readonly float fade;
+            readonly bool straight, gray; readonly float fade;
             Vector4 cr;
             public UIPremultiplied(Material m, Texture t, float inheritedAlpha)
             {
                 tex = TextureData.Sampler(t ?? Texture2D.whiteTexture);
                 straight = F(m, "_StraightAlphaInput", 0) > 0.5f;
+                gray = F(m, "_Grayscale", 0) > 0.5f;
                 fade = inheritedAlpha;
             }
             public override int Varyings => 10;
@@ -732,6 +733,7 @@ namespace MiniUnity
                 tex.Sample(v[4], v[5], out float tr, out float tg, out float tb, out float ta);
                 if (straight) { tr *= ta; tg *= ta; tb *= ta; }
                 r = v[0] * tr; g = v[1] * tg; b = v[2] * tb; a = v[3] * ta;
+                if (gray) r = g = b = 0.2126f * r + 0.7152f * g + 0.0722f * b;
                 if (clip)
                 {
                     float k = Sat((cr.z - cr.x - MathF.Abs(v[6])) * v[8]) * Sat((cr.w - cr.y - MathF.Abs(v[7])) * v[9]);
