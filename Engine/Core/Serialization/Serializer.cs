@@ -326,6 +326,49 @@ namespace MiniUnity
             }
         }
 
+        static int HexSize(Type et)
+        {
+            if (et.IsEnum) return 4;
+            if (et == typeof(byte) || et == typeof(sbyte) || et == typeof(bool)) return 1;
+            if (et == typeof(short) || et == typeof(ushort) || et == typeof(char)) return 2;
+            if (et == typeof(int) || et == typeof(uint) || et == typeof(float)) return 4;
+            if (et == typeof(long) || et == typeof(ulong) || et == typeof(double)) return 8;
+            return 0;
+        }
+
+        static byte[] HexBytes(object item, Type et)
+        {
+            if (et.IsEnum) return BitConverter.GetBytes(Convert.ToInt32(item));
+            if (et == typeof(byte) || et == typeof(sbyte)) return new[] { (byte)(Convert.ToInt32(item) & 255) };
+            if (et == typeof(bool)) return new[] { (byte)((bool)item ? 1 : 0) };
+            if (et == typeof(short)) return BitConverter.GetBytes((short)item);
+            if (et == typeof(ushort)) return BitConverter.GetBytes((ushort)item);
+            if (et == typeof(char)) return BitConverter.GetBytes((char)item);
+            if (et == typeof(int)) return BitConverter.GetBytes((int)item);
+            if (et == typeof(uint)) return BitConverter.GetBytes((uint)item);
+            if (et == typeof(float)) return BitConverter.GetBytes((float)item);
+            if (et == typeof(long)) return BitConverter.GetBytes((long)item);
+            if (et == typeof(ulong)) return BitConverter.GetBytes((ulong)item);
+            return BitConverter.GetBytes((double)item);
+        }
+
+        static object FromHexBytes(byte[] b, Type et)
+        {
+            if (et.IsEnum) return Enum.ToObject(et, BitConverter.ToInt32(b, 0));
+            if (et == typeof(byte)) return b[0];
+            if (et == typeof(sbyte)) return unchecked((sbyte)b[0]);
+            if (et == typeof(bool)) return b[0] != 0;
+            if (et == typeof(short)) return BitConverter.ToInt16(b, 0);
+            if (et == typeof(ushort)) return BitConverter.ToUInt16(b, 0);
+            if (et == typeof(char)) return BitConverter.ToChar(b, 0);
+            if (et == typeof(int)) return BitConverter.ToInt32(b, 0);
+            if (et == typeof(uint)) return BitConverter.ToUInt32(b, 0);
+            if (et == typeof(float)) return BitConverter.ToSingle(b, 0);
+            if (et == typeof(long)) return BitConverter.ToInt64(b, 0);
+            if (et == typeof(ulong)) return BitConverter.ToUInt64(b, 0);
+            return BitConverter.ToDouble(b, 0);
+        }
+
         public static YNode ValueToNode(object v, Type t, int depth)
         {
             if (typeof(Object).IsAssignableFrom(t)) return new YRef(v as Object);
@@ -340,18 +383,11 @@ namespace MiniUnity
             if (t.IsArray || IsList(t))
             {
                 var et = t.IsArray ? t.GetElementType() : t.GetGenericArguments()[0];
-                if (et.IsEnum)
+                if (HexSize(et) > 0 && et != typeof(float) && et != typeof(double) && et != typeof(bool) && et != typeof(char))
                 {
-                    // Unity writes enum arrays as a hex blob of little-endian int32 values ("" when empty)
+                    // Unity writes enum and integer arrays as a hex blob of little-endian values ("" when empty)
                     var sb = new System.Text.StringBuilder();
-                    if (v is IList el) foreach (var item in el) { uint u = (uint)Convert.ToInt32(item); for (int k = 0; k < 4; k++) sb.Append(((u >> (8 * k)) & 255).ToString("x2")); }
-                    return new YScalar(sb.ToString());
-                }
-                if (et == typeof(byte) || et == typeof(sbyte))
-                {
-                    // byte arrays are a hex blob too ("cells: 0404ff…")
-                    var sb = new System.Text.StringBuilder();
-                    if (v is IList bl) foreach (var item in bl) sb.Append((Convert.ToInt32(item) & 255).ToString("x2"));
+                    if (v is IList el) foreach (var item in el) foreach (var by in HexBytes(item, et)) sb.Append(by.ToString("x2"));
                     return new YScalar(sb.ToString());
                 }
                 var seq = new YSeq();
@@ -640,18 +676,16 @@ namespace MiniUnity
                 var et = t.IsArray ? t.GetElementType() : t.GetGenericArguments()[0];
                 var items = new List<object>();
                 if (n is YSeq seq) foreach (var it in seq.Items) items.Add(NodeToValue(it, et, DefaultFor(et), resolve, depth + 1));
-                else if (et.IsEnum && n is YScalar hx)
-                    for (int k = 0; k + 8 <= hx.Value.Length; k += 8)
+                else if (HexSize(et) > 0 && n is YScalar hx)
+                {
+                    int size = HexSize(et);
+                    var buf = new byte[size];
+                    for (int k = 0; k + size * 2 <= hx.Value.Length; k += size * 2)
                     {
-                        uint u = 0; for (int b2 = 0; b2 < 4; b2++) u |= Convert.ToUInt32(hx.Value.Substring(k + b2 * 2, 2), 16) << (8 * b2);
-                        items.Add(Enum.ToObject(et, (int)u));
+                        for (int b2 = 0; b2 < size; b2++) buf[b2] = Convert.ToByte(hx.Value.Substring(k + b2 * 2, 2), 16);
+                        items.Add(FromHexBytes(buf, et));
                     }
-                else if ((et == typeof(byte) || et == typeof(sbyte)) && n is YScalar hb)
-                    for (int k = 0; k + 2 <= hb.Value.Length; k += 2)
-                    {
-                        byte by = Convert.ToByte(hb.Value.Substring(k, 2), 16);
-                        items.Add(et == typeof(byte) ? by : (object)unchecked((sbyte)by));
-                    }
+                }
                 if (t.IsArray) { var arr = Array.CreateInstance(et, items.Count); for (int i = 0; i < items.Count; i++) arr.SetValue(items[i], i); return arr; }
                 var list = (IList)Activator.CreateInstance(t);
                 foreach (var it in items) list.Add(it);
